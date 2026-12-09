@@ -11,51 +11,82 @@ export function SystemIntegrity({ setup }: SystemIntegrityProps) {
   const integrity = totalCount === 0 ? 0 : Math.round((readyCount / totalCount) * 100);
 
   return (
-    <section className="glass-card integrity-card">
-      <div className="integrity-header">
+    <section className="rounded-2xl border border-paper-border bg-paper-sheet p-6 shadow-card">
+      <div className="flex flex-col justify-between gap-4 border-b border-paper-border pb-5 sm:flex-row sm:items-center">
         <div>
-          <div className="eyebrow">System Integrity</div>
-          <h2>{integrity}% operational</h2>
-          <p>Live configuration state across LLM, Notion, GitHub, and module routing.</p>
+          <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+            System Integrity
+          </p>
+          <h2 className="mt-1 font-serif text-3xl text-ink">{integrity}% operational</h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            Live configuration state across LLM, Notion, GitHub webhooks, and module routing.
+          </p>
         </div>
-        <div className="integrity-orb" aria-label={`${readyCount} of ${totalCount} checks configured`}>
-          <Activity size={22} />
-          <span>{readyCount}/{totalCount}</span>
+        <div
+          className="inline-flex items-center gap-2.5 self-start rounded-full border border-moss-border bg-moss-soft px-4 py-2 font-mono text-sm font-medium text-moss sm:self-center"
+          aria-label={`${readyCount} of ${totalCount} checks configured`}
+        >
+          <Activity size={16} />
+          <span>
+            {readyCount}/{totalCount} Ready
+          </span>
         </div>
       </div>
 
-      <div className="integrity-strip">
-        <div>
-          <span>Frontend</span>
-          <strong>{setup.deployment.frontend}</strong>
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-paper-border bg-paper px-4 py-3">
+          <span className="block font-mono text-[11px] uppercase text-ink-muted">Frontend</span>
+          <strong className="mt-0.5 block truncate text-sm font-medium text-ink">
+            {setup.deployment.frontend}
+          </strong>
         </div>
-        <div>
-          <span>Backend</span>
-          <strong>{setup.deployment.backend}</strong>
+        <div className="rounded-xl border border-paper-border bg-paper px-4 py-3">
+          <span className="block font-mono text-[11px] uppercase text-ink-muted">Backend</span>
+          <strong className="mt-0.5 block truncate text-sm font-medium text-ink">
+            {setup.deployment.backend}
+          </strong>
         </div>
-        <div>
-          <span>Repository</span>
-          <strong>{setup.deployment.github_repo}</strong>
+        <div className="rounded-xl border border-paper-border bg-paper px-4 py-3">
+          <span className="block font-mono text-[11px] uppercase text-ink-muted">Repository</span>
+          <strong className="mt-0.5 block truncate text-sm font-medium text-ink">
+            {setup.deployment.github_repo}
+          </strong>
         </div>
       </div>
 
-      <div className="integrity-checks">
+      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {setup.checks.map((check) => (
-          <div className="integrity-check" data-state={check.configured ? "ready" : "warn"} key={check.id}>
-            <span className="ambient-dot">
-              {check.configured ? <CheckCircle2 size={15} /> : <CircleAlert size={15} />}
+          <div
+            key={check.id}
+            className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+              check.configured
+                ? "border-paper-border bg-paper-sheet"
+                : "border-amberInk-border bg-amberInk-soft/40"
+            }`}
+          >
+            <span
+              className={`mt-0.5 shrink-0 ${
+                check.configured ? "text-moss" : "text-amberInk"
+              }`}
+            >
+              {check.configured ? <CheckCircle2 size={16} /> : <CircleAlert size={16} />}
             </span>
-            <div>
-              <strong>{check.label}</strong>
-              <span title={check.detail}>{check.detail}</span>
+            <div className="min-w-0">
+              <strong className="block text-sm font-medium text-ink">{check.label}</strong>
+              <span
+                title={check.detail}
+                className="mt-0.5 block truncate font-mono text-xs text-ink-muted"
+              >
+                {check.detail}
+              </span>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="integrity-footer">
-        <Server size={14} />
-        <span>Production jobs are triggered after GitHub pull requests are merged.</span>
+      <div className="mt-5 flex items-center gap-2 border-t border-paper-border pt-4 text-xs text-ink-muted">
+        <Server size={14} className="shrink-0 text-ink-muted" />
+        <span>Production review jobs trigger automatically whenever a mapped GitHub PR merges.</span>
       </div>
     </section>
   );
@@ -63,22 +94,21 @@ export function SystemIntegrity({ setup }: SystemIntegrityProps) {
 
 export function SystemIntegritySkeleton() {
   return (
-    <section className="glass-card integrity-card integrity-skeleton">
-      <div className="integrity-header">
+    <section className="rounded-2xl border border-paper-border bg-paper-sheet p-6 shadow-card">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="eyebrow">System Integrity</div>
-          <h2>Syncing status</h2>
-          <p>DocuSync is checking backend configuration, integrations, and module routing.</p>
+          <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+            System Integrity
+          </p>
+          <h2 className="mt-1 font-serif text-3xl text-ink">Syncing status...</h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            Checking backend configuration, database connectivity, and Notion routing.
+          </p>
         </div>
-        <div className="integrity-orb skeleton-orb">
-          <Activity size={22} />
+        <div className="inline-flex items-center gap-2 rounded-full border border-paper-border bg-paper px-4 py-2 font-mono text-xs text-ink-muted">
+          <Activity size={15} />
           <span>...</span>
         </div>
-      </div>
-      <div className="skeleton-lines">
-        <span />
-        <span />
-        <span />
       </div>
     </section>
   );

@@ -1,330 +1,349 @@
-"use client";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, FileCode2, GitMerge, ShieldCheck, Terminal } from "lucide-react";
+import { Footer } from "../components/Footer";
+import { HeroReviewWorkbench } from "../components/HeroReviewWorkbench";
+import { Navbar } from "../components/Navbar";
+import { ScrollPipelineSection } from "../components/ScrollPipelineSection";
 
-import { Check, ChevronDown, Code2, FileText, FilePlus2, GitPullRequest, History, Loader2, RefreshCw, Send, Sparkles, Trash2, Workflow, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { SystemIntegrity, SystemIntegritySkeleton } from "../components/system-integrity";
-import { StatusPill } from "../components/status-pill";
-import { approveJob, clearFailedJobs, createDemoJob, getJob, getSetupStatus, Job, listJobs, rejectJob, SetupStatus } from "../lib/api";
+const PROOF_ITEMS = [
+  {
+    label: "HMAC-SHA256",
+    title: "Signed GitHub Webhooks",
+    detail: "Verifies X-Hub-Signature-256 on every request and processes merged pull requests only.",
+    icon: ShieldCheck,
+  },
+  {
+    label: "Human-in-the-Loop",
+    title: "Editable Review Queue",
+    detail: "Every Gemini draft lands in PostgreSQL with a full reviewer audit trail before publishing.",
+    icon: CheckCircle2,
+  },
+  {
+    label: "Path-Mapped",
+    title: "Deterministic Routing",
+    detail: "Matches changed file prefixes in module_mapping.json straight to exact Notion page targets.",
+    icon: GitMerge,
+  },
+  {
+    label: "9 Pytest Suites",
+    title: "Verified FastAPI Core",
+    detail: "Automated backend tests covering webhook signatures, Gemini retries, Notion blocks, and SQLAlchemy.",
+    icon: Terminal,
+  },
+];
 
-type QueueAction = "refresh" | "demo" | "clear" | "toggle" | null;
-type ReviewAction = "approve" | "reject" | null;
+const DEPLOY_MODES = [
+  {
+    badge: "Try Right Now",
+    title: "Live Interactive Demo",
+    price: "Free in Browser",
+    description:
+      "Fire any of 5 realistic pull request scenarios from /console so you can inspect the diff, edit the Gemini draft, and test the approval loop yourself.",
+    points: [
+      "5 built-in PR scenarios via POST /_backend/api/demo/jobs",
+      "Editable Markdown patch drawer & diff viewer",
+      "Real PostgreSQL status transitions & audit logs",
+    ],
+    ctaLabel: "Open Live Review Console",
+    ctaHref: "/console",
+    highlight: true,
+  },
+  {
+    badge: "MIT Open Source",
+    title: "Self-Hosted Vercel Stack",
+    price: "$0 License",
+    description:
+      "Deploy both Next.js (/) and FastAPI (/_backend) from a single vercel.json wired to Supabase PostgreSQL, Gemini, and your GitHub webhook.",
+    points: [
+      "Unified multi-service Vercel routing",
+      "Zero vendor lock-in behind services/llm.py",
+      "Environment health checks at /_backend/api/setup/status",
+    ],
+    ctaLabel: "Read Deployment Guide",
+    ctaHref: "/docs",
+    highlight: false,
+  },
+  {
+    badge: "Local Engineering",
+    title: "Local Python Dev",
+    price: "FastAPI + SQLite",
+    description:
+      "Run FastAPI locally on port 8000 with SQLite or PostgreSQL and verify all 9 pytest suites before wiring up production GitHub webhooks.",
+    points: [
+      "Zero external database required for local testing",
+      "Full respx mock coverage for GitHub, Gemini & Notion",
+      "Deterministic module_mapping.json hot configuration",
+    ],
+    ctaLabel: "Inspect Source on GitHub",
+    ctaHref: "https://github.com/ahsankhizar5/docusync",
+    external: true,
+    highlight: false,
+  },
+];
 
-export default function HomePage() {
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [setup, setSetup] = useState<SetupStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [showFailed, setShowFailed] = useState(false);
-  const [busyAction, setBusyAction] = useState<QueueAction>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
-  const [expandedJob, setExpandedJob] = useState<Job | null>(null);
-  const [drawerLoading, setDrawerLoading] = useState(false);
-  const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [reviewer, setReviewer] = useState("reviewer");
-  const [reviewComment, setReviewComment] = useState("");
-  const [reviewAction, setReviewAction] = useState<ReviewAction>(null);
+const FAQS = [
+  {
+    q: "Will DocuSync overwrite my Notion docs without asking?",
+    a: "No, it never auto-publishes behind your back. Every AI draft lands in awaiting_review until a human reviews the diff, edits if needed, and clicks Approve.",
+  },
+  {
+    q: "What happens if a PR only changes tests or is not merged?",
+    a: "DocuSync ignores unmerged pull request events at the webhook edge, and you can reject any unnecessary draft with a one-line audit note.",
+  },
+  {
+    q: "Can I swap Gemini for another LLM provider?",
+    a: "Yes. LLM generation is isolated behind backend/app/services/llm.py and LLM_PROVIDER, so you are not locked to one model vendor.",
+  },
+  {
+    q: "How do I map a monorepo with multiple services?",
+    a: "Edit config/module_mapping.json with your path prefixes (backend/, frontend/, infra/) and each service's Notion page URL or ID.",
+  },
+];
 
-  async function load(includeFailed = showFailed, action: QueueAction = "refresh") {
-    setBusyAction(action);
-    setLoading(true);
-    setError(null);
-    try {
-      const [loadedSetup, loadedJobs] = await Promise.all([getSetupStatus(), listJobs(includeFailed)]);
-      setSetup(loadedSetup);
-      setJobs(loadedJobs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load jobs.");
-    } finally {
-      setLoading(false);
-      setBusyAction(null);
-    }
-  }
-
-  async function seedDemo() {
-    setBusyAction("demo");
-    setError(null);
-    try {
-      await createDemoJob();
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await load(showFailed, "demo");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to create demo job.");
-      setBusyAction(null);
-    }
-  }
-
-  async function clearFailures() {
-    setBusyAction("clear");
-    setError(null);
-    try {
-      await clearFailedJobs();
-      setShowFailed(false);
-      await load(false, "clear");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to clear failed jobs.");
-      setBusyAction(null);
-    }
-  }
-
-  function toggleFailed() {
-    const next = !showFailed;
-    setShowFailed(next);
-    load(next, "toggle");
-  }
-
-  async function toggleJobDrawer(job: Job) {
-    if (expandedJobId === job.id) {
-      setExpandedJobId(null);
-      setExpandedJob(null);
-      setDrawerError(null);
-      return;
-    }
-
-    setExpandedJobId(job.id);
-    setExpandedJob(null);
-    setDrawerError(null);
-    setDrawerLoading(true);
-    try {
-      const loaded = await getJob(String(job.id));
-      setExpandedJob(loaded);
-      setDraft(loaded.final_content || loaded.ai_patch || "");
-      setReviewComment("");
-    } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : "Unable to load job details.");
-    } finally {
-      setDrawerLoading(false);
-    }
-  }
-
-  function replaceJob(updated: Job) {
-    setJobs((current) => current.map((job) => (job.id === updated.id ? { ...job, ...updated } : job)));
-    setExpandedJob(updated);
-    setDraft(updated.final_content || updated.ai_patch || draft);
-  }
-
-  async function approveExpandedJob() {
-    if (!expandedJob || !draft.trim() || reviewAction) return;
-    setReviewAction("approve");
-    setDrawerError(null);
-    try {
-      const updated = await approveJob(expandedJob.id, draft, reviewer, reviewComment || undefined);
-      replaceJob(updated);
-    } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : "Unable to approve and publish this job.");
-    } finally {
-      setReviewAction(null);
-    }
-  }
-
-  async function rejectExpandedJob() {
-    if (!expandedJob || reviewAction) return;
-    if (!reviewComment.trim()) {
-      setDrawerError("Add a reviewer note before rejecting this draft.");
-      return;
-    }
-    setReviewAction("reject");
-    setDrawerError(null);
-    try {
-      const updated = await rejectJob(expandedJob.id, reviewer, reviewComment);
-      replaceJob(updated);
-    } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : "Unable to reject this job.");
-    } finally {
-      setReviewAction(null);
-    }
-  }
-
-  useEffect(() => {
-    load(false, null);
-  }, []);
-
-  const pendingCount = jobs.filter((job) => job.status === "awaiting_review").length;
-  const publishedCount = jobs.filter((job) => job.status === "published").length;
-
+export default function LandingPage() {
   return (
-    <main className="shell app-layout premium-shell">
-      <aside className="sidebar">
-        <div className="brand side-brand">
-          <span className="brand-mark"><Workflow size={20} /></span>
-          <span>DocuSync</span>
-        </div>
-        <nav className="side-nav">
-          <span className="side-link active"><GitPullRequest size={16} /> Review Queue</span>
-          <span className="side-label">Operations</span>
-          <span className="side-link muted-link">GitHub Webhooks</span>
-          <span className="side-link muted-link">Notion Publishing</span>
-          <span className="side-link muted-link">Audit Logs</span>
-        </nav>
-      </aside>
+    <div className="min-h-screen bg-paper text-ink">
+      <Navbar />
 
-      <section className="workspace">
-        <header className="workspace-topbar">
-          <div className="topbar-title">
-            <span className="muted">Enterprise documentation control plane</span>
-            <strong>DocuSync Review</strong>
-          </div>
-          <div className="topbar-actions">
-            <button className="button" onClick={() => load(showFailed, "refresh")} disabled={Boolean(busyAction)} title="Refresh jobs">
-              {busyAction === "refresh" ? <Loader2 size={17} className="spin" /> : <RefreshCw size={17} />}
-              Refresh
-            </button>
-            <button className="button primary" onClick={seedDemo} disabled={Boolean(busyAction)} title="Development-only test job">
-              {busyAction === "demo" ? <Loader2 size={17} className="spin" /> : <FilePlus2 size={17} />}
-              Dev test job
-            </button>
-          </div>
-        </header>
+      <main>
+        <section className="paper-grain relative overflow-hidden pb-20 pt-14 sm:pb-24 sm:pt-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
+              <div className="lg:col-span-6">
+                <p className="inline-flex items-center gap-2 rounded-full border border-paper-border bg-paper-sheet px-3.5 py-1 font-mono text-xs text-ink-muted">
+                  <FileCode2 size={13} className="text-moss" />
+                  Open-Source GitHub to Notion Sync
+                </p>
 
-        <section className="content workspace-content dashboard-bento">
-          <section className="glass-card review-hero queue-hero bento-hero">
-            <div className="hero-copy">
-              <div className="eyebrow"><Sparkles size={13} /> Production review command center</div>
-              <h1>Review Queue</h1>
-              <p>Merged pull requests become controlled Notion documentation updates with review, audit, and publish gates.</p>
-            </div>
-            <div className="queue-stats">
-              <div><span>{jobs.length}</span><strong>Visible</strong></div>
-              <div><span>{pendingCount}</span><strong>Review</strong></div>
-              <div><span>{publishedCount}</span><strong>Published</strong></div>
-            </div>
-          </section>
+                <h1 className="mt-6 font-serif text-5xl leading-[1.02] tracking-tight text-ink sm:text-6xl lg:text-[70px]">
+                  Keep Notion docs in sync with every merged PR.
+                </h1>
 
-          {setup ? <SystemIntegrity setup={setup} /> : <SystemIntegritySkeleton />}
+                <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg">
+                  We listen to signed GitHub merge webhooks, map your changed file paths to the right Notion page, and draft a scoped Markdown patch with Gemini. Review the diff and approve in one click before anything publishes.
+                </p>
 
-          <section className="glass-card queue-panel bento-queue">
-            <div className="panel-head">
-              <div>
-                <h2>Incoming Documentation Jobs</h2>
-                <p className="muted">{showFailed ? "Active and failed jobs are visible." : "Failed jobs are hidden from the operating queue."}</p>
-              </div>
-              <div className="actions">
-                <button className="button danger" onClick={clearFailures} disabled={Boolean(busyAction)} title="Remove failed history">
-                  {busyAction === "clear" ? <Loader2 size={17} className="spin" /> : <Trash2 size={17} />}
-                  Clear failed
-                </button>
-                <button className="button" onClick={toggleFailed} disabled={Boolean(busyAction)} title="Toggle failed jobs">
-                  {busyAction === "toggle" ? <Loader2 size={17} className="spin" /> : null}
-                  {showFailed ? "Hide failed" : "Show failed"}
-                </button>
-              </div>
-            </div>
-
-            {error && <div className="notice danger-notice">{error}</div>}
-            {loading && <div className="empty-state">Loading jobs...</div>}
-            {!loading && jobs.length === 0 && <div className="empty-state">No review jobs yet. Merged GitHub pull requests will appear here automatically.</div>}
-
-            {!loading && jobs.length > 0 && (
-              <div className="jobs">
-                <div className="job-row job-head">
-                  <span>Pull request</span>
-                  <span>Status</span>
-                  <span>Module</span>
-                  <span>Created</span>
+                <div className="mt-8 flex flex-wrap items-center gap-3.5">
+                  <Link
+                    href="/console"
+                    className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-sm font-medium text-paper-sheet transition-transform hover:bg-ink/90 active:scale-[0.98]"
+                  >
+                    Open Live Review Console
+                    <ArrowRight size={16} />
+                  </Link>
+                  <Link
+                    href="/docs"
+                    className="inline-flex items-center justify-center rounded-full border border-paper-borderStrong bg-paper-sheet px-6 py-3.5 text-sm font-medium text-ink transition-colors hover:border-ink/40"
+                  >
+                    Read Setup Docs
+                  </Link>
                 </div>
-                {jobs.map((job) => (
-                  <div className="job-stream-item" key={job.id}>
-                    <button
-                      className={`job-row job-trigger ${expandedJobId === job.id ? "expanded" : ""}`}
-                      onClick={() => toggleJobDrawer(job)}
-                      type="button"
-                    >
-                      <div className="job-title">
-                        <strong>{job.pr_title}</strong>
-                        <div className="muted">{job.repo_full_name} #{job.pr_number}</div>
-                      </div>
-                      <StatusPill status={job.status} />
-                      <span className="muted">{job.mapped_module || "Mapping pending"}</span>
-                      <span className="muted job-date">
-                        {new Date(job.created_at).toLocaleDateString()}
-                        <ChevronDown size={16} />
+
+                <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-paper-border pt-6 font-mono text-xs text-ink-muted">
+                  <span>HMAC-SHA256 Webhooks</span>
+                  <span>Human Review Gate</span>
+                  <span>9 Pytest Suites</span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <HeroReviewWorkbench />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="overview" className="border-t border-paper-border bg-paper-sheet/60 py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {PROOF_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl border border-paper-border bg-paper-sheet p-5 shadow-card"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-medium text-moss">
+                        {item.label}
                       </span>
-                    </button>
+                      <Icon size={16} className="text-ink-muted" />
+                    </div>
+                    <h2 className="mt-3 font-serif text-2xl text-ink">{item.title}</h2>
+                    <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+                      {item.detail}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-                    {expandedJobId === job.id && (
-                      <div className="job-drawer">
-                        {drawerLoading && (
-                          <div className="drawer-loading">
-                            <Loader2 size={18} className="spin" />
-                            Loading Gemini analysis and pull request evidence...
-                          </div>
-                        )}
+        <section className="border-t border-paper-border py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="rounded-2xl border border-paper-border bg-paper-subtle/70 p-7 sm:p-8">
+                <p className="font-mono text-xs uppercase tracking-wider text-amberInk">
+                  Why Docs Drift
+                </p>
+                <h2 className="mt-2 font-serif text-3xl text-ink sm:text-4xl">
+                  Code merges in seconds. Wikis rot for months.
+                </h2>
+                <p className="mt-4 text-sm leading-relaxed text-ink-secondary sm:text-base">
+                  You ship three pull requests before lunch, and nobody wants to open Notion afterward to rewrite API notes by hand. Within a month, your team stops trusting the wiki altogether.
+                </p>
+              </div>
 
-                        {drawerError && (
-                          <div className="notice danger-notice">{drawerError}</div>
-                        )}
+              <div className="rounded-2xl border border-moss-border bg-paper-sheet p-7 shadow-card sm:p-8">
+                <p className="font-mono text-xs uppercase tracking-wider text-moss">
+                  How DocuSync Fixes It
+                </p>
+                <h2 className="mt-2 font-serif text-3xl text-ink sm:text-4xl">
+                  Targeted drafts, reviewed beside the exact git diff.
+                </h2>
+                <p className="mt-4 text-sm leading-relaxed text-ink-secondary sm:text-base">
+                  We do not blindly overwrite your pages. Every merged PR queues a scoped Markdown draft next to the unified git diff so your reviewer can tweak a line, click Approve, and publish straight to Notion in ten seconds.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
 
-                        {expandedJob && (
-                          <>
-                            <div className="drawer-head">
-                              <div>
-                                <div className="eyebrow"><Sparkles size={13} /> Gemini patch brief</div>
-                                <h3>{expandedJob.ai_summary || "Draft is still processing."}</h3>
-                                <p>{expandedJob.reviewer_notes || "No reviewer note has been generated yet."}</p>
-                              </div>
-                              <div className="drawer-status">
-                                <StatusPill status={expandedJob.status} />
-                                <button className="button subtle drawer-close" onClick={() => toggleJobDrawer(job)} type="button" title="Close drawer">
-                                  <X size={16} />
-                                </button>
-                              </div>
-                            </div>
+        <ScrollPipelineSection />
 
-                            <div className="review-console">
-                              <input className="input reviewer-input" value={reviewer} onChange={(event) => setReviewer(event.target.value)} aria-label="Reviewer" />
-                              <input
-                                className="input review-note-input"
-                                value={reviewComment}
-                                onChange={(event) => setReviewComment(event.target.value)}
-                                placeholder="Reviewer note or rejection reason"
-                                aria-label="Reviewer note"
-                              />
-                              <button className="button primary" onClick={approveExpandedJob} disabled={!draft.trim() || Boolean(reviewAction)} type="button">
-                                {reviewAction === "approve" ? <Loader2 size={16} className="spin" /> : <Send size={16} />}
-                                {reviewAction === "approve" ? "Publishing" : "Approve"}
-                              </button>
-                              <button className="button danger" onClick={rejectExpandedJob} disabled={Boolean(reviewAction)} type="button">
-                                {reviewAction === "reject" ? <Loader2 size={16} className="spin" /> : <X size={16} />}
-                                {reviewAction === "reject" ? "Rejecting" : "Reject"}
-                              </button>
-                            </div>
+        <section className="border-t border-paper-border bg-paper-sheet/60 py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+                Open Deployment
+              </p>
+              <h2 className="mt-2 font-serif text-4xl text-ink sm:text-5xl">
+                Test in the browser or self-host in minutes.
+              </h2>
+              <p className="mt-3 text-base text-ink-secondary">
+                DocuSync is MIT licensed with no paywalled features. Run the hosted review demo right now or deploy your own private instance on Vercel and Supabase.
+              </p>
+            </div>
 
-                            <div className="drawer-grid">
-                              <section className="drawer-panel drawer-panel-edit">
-                                <div className="drawer-panel-title"><FileText size={15} /> Proposed Markdown Patch</div>
-                                <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
-                              </section>
-                              <section className="drawer-panel">
-                                <div className="drawer-panel-title"><Code2 size={15} /> Git Diff Evidence</div>
-                                <pre>{expandedJob.diff || "Diff is not available for this job."}</pre>
-                              </section>
-                            </div>
+            <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
+              {DEPLOY_MODES.map((mode) => (
+                <div
+                  key={mode.title}
+                  className={`flex flex-col justify-between rounded-2xl border p-6 ${
+                    mode.highlight
+                      ? "border-ink bg-paper-sheet shadow-sheet"
+                      : "border-paper-border bg-paper-sheet shadow-card"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-moss">{mode.badge}</span>
+                      <span className="rounded-full border border-paper-border bg-paper px-2.5 py-0.5 font-mono text-[11px] text-ink-muted">
+                        {mode.price}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 font-serif text-3xl text-ink">{mode.title}</h3>
+                    <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
+                      {mode.description}
+                    </p>
+                    <ul className="mt-5 space-y-2.5 border-t border-paper-border pt-5 text-sm text-ink-secondary">
+                      {mode.points.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
+                          <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-moss" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-                            <div className="drawer-meta-grid">
-                              <section className="drawer-panel">
-                                <div className="drawer-panel-title"><Check size={15} /> Current Documentation</div>
-                                <pre>{expandedJob.current_docs || "Current Notion documentation has not been retrieved yet."}</pre>
-                              </section>
-                              <section className="drawer-panel">
-                                <div className="drawer-panel-title"><History size={15} /> Audit Trail</div>
-                                <pre>
-                                  {(expandedJob.audit_logs || [])
-                                    .map((log) => `${new Date(log.created_at).toLocaleString()} | ${log.action} | ${log.actor || ""} | ${log.comment || ""}`)
-                                    .join("\n") || "No audit entries yet."}
-                                </pre>
-                              </section>
-                            </div>
-                          </>
-                        )}
-                      </div>
+                  <div className="mt-7">
+                    {mode.external ? (
+                      <a
+                        href={mode.ctaHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-paper-borderStrong bg-paper px-5 py-3 text-sm font-medium text-ink transition-colors hover:border-ink"
+                      >
+                        {mode.ctaLabel}
+                      </a>
+                    ) : (
+                      <Link
+                        href={mode.ctaHref}
+                        className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium transition-transform active:scale-[0.98] ${
+                          mode.highlight
+                            ? "bg-ink text-paper-sheet hover:bg-ink/90"
+                            : "border border-paper-borderStrong bg-paper text-ink hover:border-ink"
+                        }`}
+                      >
+                        {mode.ctaLabel}
+                        <ArrowRight size={15} />
+                      </Link>
                     )}
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
-      </section>
-    </main>
+
+        <section className="border-t border-paper-border py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+                Common Questions
+              </p>
+              <h2 className="mt-2 font-serif text-4xl text-ink sm:text-5xl">
+                Built for skeptical engineering teams.
+              </h2>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
+              {FAQS.map((item) => (
+                <div
+                  key={item.q}
+                  className="rounded-2xl border border-paper-border bg-paper-sheet p-6 shadow-card"
+                >
+                  <h3 className="font-serif text-2xl leading-snug text-ink">{item.q}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-ink-secondary">{item.a}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t border-paper-border py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-paper-border bg-paper-sheet p-8 shadow-sheet sm:flex-row sm:items-center sm:p-10">
+              <div className="max-w-xl">
+                <p className="font-mono text-xs uppercase tracking-wider text-moss">
+                  Ready to inspect the live queue?
+                </p>
+                <h2 className="mt-2 font-serif text-3xl text-ink sm:text-4xl">
+                  Trigger a demo PR and walk through the full review workbench.
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href="/console"
+                  className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-medium text-paper-sheet transition-transform hover:bg-ink/90 active:scale-[0.98]"
+                >
+                  Open Live Console
+                  <ArrowRight size={15} />
+                </Link>
+                <Link
+                  href="/docs"
+                  className="inline-flex items-center justify-center rounded-full border border-paper-borderStrong bg-paper px-5 py-3 text-sm font-medium text-ink transition-colors hover:border-ink"
+                >
+                  Setup Docs
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
   );
 }
