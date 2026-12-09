@@ -1,3 +1,5 @@
+import logging
+import tempfile
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -15,8 +17,11 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 from .settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 metadata = MetaData()
@@ -94,15 +99,33 @@ def remove_prisma_only_query_params(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
+def _build_engine(url: str) -> Engine:
+    if url.startswith("sqlite"):
+        connect_args = {"check_same_thread": False}
+    else:
+        connect_args = {"connect_timeout": 4}
+    return create_engine(url, pool_pre_ping=True, connect_args=connect_args)
+
+
+def _fallback_sqlite_url() -> str:
+    return f"sqlite:///{(Path(tempfile.gettempdir()) / 'docusync.db').resolve()}"
+
+
 def get_engine() -> Engine:
     global _engine, _schema_ready
     if _engine is None:
         url = database_url()
-        connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-        _engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
+        _engine = _build_engine(url)
     if not _schema_ready:
-        metadata.create_all(_engine)
-        _schema_ready = True
+        try:
+            metadata.create_all(_engine)
+            _schema_ready = True
+        except OperationalError as exc:
+            logger.warning("Primary database unreachable (%s); falling back to temporary SQLite.", exc)
+            _engine.dispose()
+            _engine = _build_engine(_fallback_sqlite_url())
+            metadata.create_all(_engine)
+            _schema_ready = True
     return _engine
 
 
@@ -116,9 +139,10 @@ def reset_engine_for_tests() -> None:
 
 def init_db() -> None:
     url = migration_database_url()
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
+    engine = _build_engine(url)
     try:
         metadata.create_all(engine)
+    except OperationalError as exc:
+        logger.warning("init_db could not reach primary database (%s); deferring to get_engine fallback.", exc)
     finally:
         engine.dispose()
