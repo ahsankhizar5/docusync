@@ -26,8 +26,8 @@ The Prisma snippet from Supabase includes `pgbouncer=true`; that flag is Prisma-
 Local `backend/.env`:
 
 ```env
-DATABASE_URL=postgresql://postgres.keumpxbhvlumvwnhcgce:<NEW-PASSWORD>@aws-1-ap-northeast-2.pooler.supabase.com:6543/postgres?pgbouncer=true
-DIRECT_URL=postgresql://postgres.keumpxbhvlumvwnhcgce:<NEW-PASSWORD>@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
+DATABASE_URL=postgresql://postgres.<PROJECT-REF>:<NEW-PASSWORD>@aws-0-<REGION>.pooler.supabase.com:6543/postgres?pgbouncer=true
+DIRECT_URL=postgresql://postgres.<PROJECT-REF>:<NEW-PASSWORD>@aws-0-<REGION>.pooler.supabase.com:5432/postgres
 ```
 
 After setting `DATABASE_URL`, initialize tables:
@@ -90,7 +90,7 @@ Set frontend environment variable:
 
 ```env
 NEXT_PUBLIC_API_BASE_URL=https://your-app.vercel.app/_backend
-NEXT_PUBLIC_SUPABASE_URL=https://keumpxbhvlumvwnhcgce.supabase.co
+NEXT_PUBLIC_SUPABASE_URL=https://<PROJECT-REF>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 ```
 
